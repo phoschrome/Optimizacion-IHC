@@ -96,8 +96,15 @@ fullName.required = registering;
 confirmField.hidden = !needConfirm;
 confirmPassword.disabled = !needConfirm;
 confirmPassword.required = needConfirm;
-if (forgotPasswordWrap) forgotPasswordWrap.hidden = mode !== "login";
-if (backToLoginWrap) backToLoginWrap.hidden = !recovering;
+if (forgotPasswordWrap) {
+const showForgot = mode === "login";
+forgotPasswordWrap.hidden = !showForgot;
+forgotPasswordWrap.style.display = showForgot ? "flex" : "none";
+}
+if (backToLoginWrap) {
+backToLoginWrap.hidden = !recovering;
+backToLoginWrap.style.display = recovering ? "flex" : "none";
+}
 if (passwordLabelText) passwordLabelText.textContent = recovering ? "Nueva contraseña" : "Contraseña";
 if (confirmLabelText) confirmLabelText.textContent = recovering ? "Confirma tu nueva contraseña" : "Confirma tu contraseña";
 password.autocomplete = needConfirm ? "new-password" : "current-password";
@@ -231,6 +238,7 @@ submitButton.disabled = false;
 const initialMode = new URLSearchParams(window.location.search).get("modo");
 if (initialMode === "registro") setMode("register");
 else if (initialMode === "recuperar") setMode("recover");
+else setMode("login");
 if (apiBase) {
 fetch(`${apiBase}/restaurants`, { method: "GET", headers: { Accept: "application/json" } }).catch(() => {});
 }
