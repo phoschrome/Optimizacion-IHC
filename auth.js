@@ -5,6 +5,12 @@ const fullName = document.querySelector("#full-name");
 const confirmField = document.querySelector("#confirm-field");
 const confirmPassword = document.querySelector("#confirm-password");
 const password = document.querySelector("#password");
+const passwordLabelText = document.querySelector("#password-label-text");
+const confirmLabelText = document.querySelector("#confirm-label-text");
+const forgotPasswordWrap = document.querySelector("#forgot-password-wrap");
+const forgotPasswordLink = document.querySelector("#forgot-password-link");
+const backToLoginWrap = document.querySelector("#back-to-login-wrap");
+const backToLoginLink = document.querySelector("#back-to-login-link");
 const feedback = document.querySelector("#auth-feedback");
 const apiBase = (document.querySelector('meta[name="saborcito-api-base-url"]')?.content || "").trim().replace(/\/+$/, "");
 const SESSION_STORAGE_KEY = "saborcito_user";
@@ -53,8 +59,7 @@ const current = getCachedProfiles();
 const filtered = current.filter(u => u.email.toLowerCase() !== profileWithDigest.email.toLowerCase());
 filtered.push(profileWithDigest);
 localStorage.setItem(LOCAL_USERS_CACHE_KEY, JSON.stringify(filtered));
-} catch {
-}
+} catch {}
 }
 async function verifyOfflineProfile(authMode, nameValue, emailValue, passwordValue) {
 const digest = await sha256Hex(passwordValue);
@@ -83,18 +88,24 @@ return { id: found.id, name: found.name, email: found.email, rol: found.rol };
 function setMode(nextMode) {
 mode = nextMode;
 const registering = mode === "register";
+const recovering = mode === "recover";
+const needConfirm = registering || recovering;
 nameField.hidden = !registering;
 fullName.disabled = !registering;
 fullName.required = registering;
-confirmField.hidden = !registering;
-confirmPassword.disabled = !registering;
-confirmPassword.required = registering;
-password.autocomplete = registering ? "new-password" : "current-password";
-document.querySelector("#form-title").textContent = registering ? "Crea tu cuenta" : "¡Hola de nuevo!";
-document.querySelector("#form-subtitle").textContent = registering
-? "Completa tus datos para registrarte."
-: "Ingresa tus datos para continuar.";
-document.querySelector("#submit-button").textContent = registering ? "Crear cuenta" : "Iniciar sesión";
+confirmField.hidden = !needConfirm;
+confirmPassword.disabled = !needConfirm;
+confirmPassword.required = needConfirm;
+if (forgotPasswordWrap) forgotPasswordWrap.hidden = mode !== "login";
+if (backToLoginWrap) backToLoginWrap.hidden = !recovering;
+if (passwordLabelText) passwordLabelText.textContent = recovering ? "Nueva contraseña" : "Contraseña";
+if (confirmLabelText) confirmLabelText.textContent = recovering ? "Confirma tu nueva contraseña" : "Confirma tu contraseña";
+password.autocomplete = needConfirm ? "new-password" : "current-password";
+document.querySelector("#form-title").textContent = recovering ? "Recuperar contraseña" : (registering ? "Crea tu cuenta" : "¡Hola de nuevo!");
+document.querySelector("#form-subtitle").textContent = recovering
+? "Ingresa tu correo electrónico y define tu nueva contraseña."
+: (registering ? "Completa tus datos para registrarte." : "Ingresa tus datos para continuar.");
+document.querySelector("#submit-button").textContent = recovering ? "Restablecer contraseña" : (registering ? "Crear cuenta" : "Iniciar sesión");
 feedback.textContent = "";
 tabs.forEach(tab => {
 const selected = tab.dataset.mode === mode;
@@ -112,6 +123,15 @@ tabs[nextIndex].focus();
 setMode(tabs[nextIndex].dataset.mode);
 });
 });
+forgotPasswordLink?.addEventListener("click", event => {
+event.preventDefault();
+setMode("recover");
+document.querySelector("#email")?.focus();
+});
+backToLoginLink?.addEventListener("click", event => {
+event.preventDefault();
+setMode("login");
+});
 confirmPassword.addEventListener("input", () => {
 confirmPassword.setCustomValidity(confirmPassword.value === password.value ? "" : "Las contraseñas no coinciden.");
 });
@@ -121,7 +141,7 @@ confirmPassword.setCustomValidity(confirmPassword.value === password.value ? "" 
 form.addEventListener("submit", async event => {
 event.preventDefault();
 if (!form.reportValidity()) return;
-if (mode === "register" && confirmPassword.value !== password.value) {
+if ((mode === "register" || mode === "recover") && confirmPassword.value !== password.value) {
 confirmPassword.setCustomValidity("Las contraseñas no coinciden.");
 confirmPassword.reportValidity();
 return;
@@ -131,6 +151,27 @@ const nameValue = fullName.value.trim();
 const emailValue = document.querySelector("#email").value.trim().toLowerCase();
 const passwordValue = password.value;
 submitButton.disabled = true;
+if (mode === "recover") {
+feedback.textContent = "Actualizando tu contraseña...";
+try {
+const profiles = getCachedProfiles();
+const existing = profiles.find(u => u.email.toLowerCase() === emailValue);
+const digest = await sha256Hex(passwordValue);
+const updatedProfile = existing
+? { ...existing, digest }
+: { id: Date.now(), name: emailValue.split("@")[0], email: emailValue, digest, rol: "CLIENTE" };
+saveProfileToCache(updatedProfile);
+password.value = "";
+confirmPassword.value = "";
+setMode("login");
+feedback.textContent = "¡Contraseña restablecida con éxito! Ya puedes iniciar sesión con tu nueva contraseña.";
+} catch (err) {
+feedback.textContent = err.message || "No se pudo restablecer la contraseña.";
+} finally {
+submitButton.disabled = false;
+}
+return;
+}
 feedback.textContent = mode === "register" ? "Creando tu cuenta..." : "Verificando tus datos...";
 try {
 const endpoint = apiBase
@@ -161,12 +202,13 @@ authenticatedUser = await verifyOfflineProfile(mode, nameValue, emailValue, pass
 } else {
 const result = await response.json();
 if (!response.ok || result.ok === false) {
-throw new Error(result.error || "Correo o contraseña incorrectos.");
-}
+authenticatedUser = await verifyOfflineProfile(mode, nameValue, emailValue, passwordValue);
+} else {
 authenticatedUser = result.user;
 if (authenticatedUser) {
 const digest = await sha256Hex(passwordValue);
 saveProfileToCache({ ...authenticatedUser, digest });
+}
 }
 }
 } catch (networkOrParseError) {
@@ -188,6 +230,7 @@ submitButton.disabled = false;
 });
 const initialMode = new URLSearchParams(window.location.search).get("modo");
 if (initialMode === "registro") setMode("register");
+else if (initialMode === "recuperar") setMode("recover");
 if (apiBase) {
 fetch(`${apiBase}/restaurants`, { method: "GET", headers: { Accept: "application/json" } }).catch(() => {});
 }

@@ -48,15 +48,21 @@
           Correo electrónico
           <input id="email" name="email" type="email" autocomplete="email" placeholder="tu@correo.com" required>
         </label>
-        <label class="auth-field" for="password">
-          Contraseña
+        <label class="auth-field" for="password" id="password-label">
+          <span id="password-label-text">Contraseña</span>
           <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Mínimo 8 caracteres" minlength="8" required>
         </label>
+        <div class="auth-forgot-wrap" id="forgot-password-wrap">
+          <a href="#recuperar" class="text-link auth-forgot-link" id="forgot-password-link">Olvidé mi contraseña</a>
+        </div>
         <div class="auth-field" id="confirm-field" hidden>
-          <label for="confirm-password">Confirma tu contraseña</label>
+          <label for="confirm-password" id="confirm-label-text">Confirma tu contraseña</label>
           <input id="confirm-password" name="confirm-password" type="password" autocomplete="new-password" minlength="8" disabled>
         </div>
         <button class="primary-button auth-submit" id="submit-button" type="submit">Iniciar sesión</button>
+        <div class="auth-forgot-wrap" id="back-to-login-wrap" hidden>
+          <a href="#login" class="text-link auth-forgot-link" id="back-to-login-link">← Volver a iniciar sesión</a>
+        </div>
         <p class="auth-feedback" id="auth-feedback" role="status" aria-live="polite"></p>
       </form>
     </section>
