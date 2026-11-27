@@ -596,14 +596,23 @@ showNotice("Producto agregado a tu pedido.");
 }
 });
 if (topSearch) {
+const normalizeCheckoutSearch = val => String(val || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 const handleCheckoutSearch = (window.saborcitoDebounce || (fn => fn))(() => {
-const query = topSearch.value.trim().toLocaleLowerCase("es");
-if (!query) {
+const normQuery = normalizeCheckoutSearch(topSearch.value);
+if (!normQuery) {
 searchResults.hidden = true;
 return;
 }
 const { restaurants, dishes } = getCatalogData();
-const matched = dishes.filter(d => d.name.toLocaleLowerCase("es").includes(query)).slice(0, 6);
+const seen = new Set();
+const matched = dishes.filter(d => {
+const key = `${d.restaurantId}_${normalizeCheckoutSearch(d.name)}`;
+if (seen.has(key)) return false;
+const rest = restaurants.find(r => String(r.id) === String(d.restaurantId));
+const ok = normalizeCheckoutSearch(`${d.name} ${d.category || ""} ${rest?.name || ""}`).includes(normQuery);
+if (ok) seen.add(key);
+return ok;
+}).slice(0, 6);
 searchResults.innerHTML = matched.length
 ? matched.map(d => {
 const rest = restaurants.find(r => String(r.id) === String(d.restaurantId));

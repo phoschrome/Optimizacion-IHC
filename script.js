@@ -382,18 +382,30 @@ window.clearTimeout(noticeTimer);
 noticeTimer = window.setTimeout(() => { notice.hidden = true; }, 3000);
 }
 function renderSearchResults() {
-const query = search.value.trim().toLocaleLowerCase("es");
-if (!query) { searchResults.hidden = true; return; }
+const rawQuery = search.value.trim();
+const normQuery = normalizeCategoryText(rawQuery);
+if (!normQuery) { searchResults.hidden = true; return; }
 const allRestaurants = getCatalogRestaurants();
-const matchedRestaurants = allRestaurants.filter(r =>
-`${r.name} ${r.category} ${r.description}`.toLocaleLowerCase("es").includes(query)
-);
-const matchedDishes = dishes.filter(dish =>
-`${dish.name} ${dish.category} ${dish.description}`.toLocaleLowerCase("es").includes(query)
-);
+const allDishesList = getAllKnownDishes();
+const matchedRestaurants = allRestaurants
+.filter(r => normalizeCategoryText(`${r.name} ${r.category} ${r.description}`).includes(normQuery))
+.slice(0, 4);
+const seenDishNames = new Set();
+const matchedDishes = allDishesList
+.filter(dish => {
+const key = normalizeCategoryText(`${dish.restaurantId}_${dish.name}`);
+if (seenDishNames.has(key)) return false;
+const matches = normalizeCategoryText(`${dish.name} ${dish.category} ${dish.description}`).includes(normQuery);
+if (matches) seenDishNames.add(key);
+return matches;
+})
+.slice(0, 6);
 const suggestions = [
 ...matchedRestaurants.map(r => `<button class="search-result" type="button" role="option" data-select-restaurant="${escapeHTML(r.id)}"><strong>${escapeHTML(r.icon)} ${escapeHTML(r.name)}</strong><span> · Restaurante</span></button>`),
-...matchedDishes.map(dish => `<button class="search-result" type="button" role="option" data-select-dish="${escapeHTML(dish.id)}"><strong>${escapeHTML(dish.name)}</strong><span> · Oferta</span></button>`)
+...matchedDishes.map(dish => {
+const rest = allRestaurants.find(r => String(r.id) === String(dish.restaurantId));
+return `<button class="search-result" type="button" role="option" data-select-dish="${escapeHTML(dish.id)}" data-dish-restaurant="${escapeHTML(dish.restaurantId)}"><strong>${escapeHTML(dish.name)}</strong><span> · ${escapeHTML(rest ? rest.name : "Platillo")}</span></button>`;
+})
 ];
 searchResults.innerHTML = suggestions.length ? suggestions.join("") : '<div class="search-result" role="option">Sin coincidencias. Prueba otro término.</div>';
 searchResults.hidden = false;
@@ -533,7 +545,12 @@ bannerLink.href = promo.href === "promociones.html" ? "promociones.html" : "rest
 }
 document.addEventListener("click", event => {
 const target = event.target.closest("button");
-if (!target) return;
+if (!target) {
+if (searchResults && !event.target.closest(".search-wrap")) {
+searchResults.hidden = true;
+}
+return;
+}
 if (target.dataset.category !== undefined) {
 const clickedCat = target.dataset.category;
 selectedCategory = (selectedCategory === clickedCat && clickedCat !== "all") ? "all" : clickedCat;
@@ -625,10 +642,15 @@ searchResults.hidden = true;
 window.location.href = `restaurants.html?restaurant=${encodeURIComponent(target.dataset.selectRestaurant)}`;
 }
 if (target.dataset.selectDish) {
-const dish = dishes.find(item => item.id === target.dataset.selectDish);
-if (!dish) return;
+const knownDishes = getAllKnownDishes();
+const dish = knownDishes.find(item => String(item.id) === String(target.dataset.selectDish));
+const restId = target.dataset.dishRestaurant || dish?.restaurantId;
 searchResults.hidden = true;
+if (restId) {
+window.location.href = `restaurants.html?restaurant=${encodeURIComponent(restId)}`;
+} else {
 document.querySelector("#restaurantes")?.scrollIntoView({ behavior: "smooth" });
+}
 }
 });
 const handleSearchInput = (window.saborcitoDebounce || (fn => fn))(() => {

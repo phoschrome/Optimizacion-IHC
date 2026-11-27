@@ -336,9 +336,12 @@ note: preset.note,
 originalPrice
 };
 }
+function normalizeSearchText(value) {
+return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+}
 function renderDirectory() {
 if (!directoryGrid) return;
-const query = (topSearch?.value || "").trim().toLocaleLowerCase("es");
+const normQuery = normalizeSearchText(topSearch?.value || "");
 let promoDishes = allDishes.filter(d => d.isPromotion || Number(d.id) % 5 === 1);
 if (promoDishes.length === 0) {
 promoDishes = allDishes.slice(0, 12);
@@ -347,7 +350,7 @@ const visible = promoDishes.filter(dish => {
 const rest = restaurants.find(r => r.id === dish.restaurantId);
 const meta = getPromoMeta(dish);
 const matchesFilter = selectedPromoFilter === "all" || meta.type === selectedPromoFilter;
-const matchesQuery = !query || `${dish.name} ${dish.description} ${rest?.name || ""} ${meta.badge}`.toLocaleLowerCase("es").includes(query);
+const matchesQuery = !normQuery || normalizeSearchText(`${dish.name} ${dish.description} ${rest?.name || ""} ${meta.badge}`).includes(normQuery);
 return matchesFilter && matchesQuery;
 });
 directoryGrid.innerHTML = visible.length
@@ -386,11 +389,12 @@ ${imgSrc
 function renderRestaurantsCatalog() {
 const grid = document.querySelector("#restaurants-catalog-grid");
 if (!grid) return;
-const query = (topSearch?.value || "").trim().toLocaleLowerCase("es");
+const normQuery = normalizeSearchText(topSearch?.value || "");
 const filtered = restaurants.filter(r => {
-const matchesCat = selectedRestCategory === "all" || r.category.toLocaleLowerCase("es") === selectedRestCategory.toLocaleLowerCase("es");
-const matchesQuery = !query || `${r.name} ${r.category} ${r.description}`.toLocaleLowerCase("es").includes(query);
-return matchesCat && matchesQuery;
+const matchesCat = selectedRestCategory === "all" || normalizeSearchText(r.category) === normalizeSearchText(selectedRestCategory);
+const restMatches = !normQuery || normalizeSearchText(`${r.name} ${r.category} ${r.description}`).includes(normQuery);
+const dishMatches = normQuery && allDishes.some(d => String(d.restaurantId) === String(r.id) && normalizeSearchText(`${d.name} ${d.description}`).includes(normQuery));
+return matchesCat && (restMatches || dishMatches);
 });
 if (filtered.length === 0) {
 grid.innerHTML = '<p class="empty-state">No encontramos restaurantes con ese filtro o búsqueda.</p>';
@@ -439,8 +443,8 @@ renderRestaurantsCatalog();
 }
 return;
 }
-const query = (topSearch?.value || "").trim().toLocaleLowerCase("es");
-const matchesSearch = dish => `${dish.name} ${dish.category} ${dish.description}`.toLocaleLowerCase("es").includes(query);
+const normQuery = normalizeSearchText(topSearch?.value || "");
+const matchesSearch = dish => !normQuery || normalizeSearchText(`${dish.name} ${dish.category} ${dish.description}`).includes(normQuery);
 const visibleDishes = dishes.filter(matchesSearch);
 const sections = document.querySelector("#restaurant-menu-sections");
 renderRecentOrders();
@@ -461,18 +465,18 @@ return `
 }
 function renderSearchSuggestions() {
 if (!topSearch || !searchResults) return;
-const query = topSearch.value.trim().toLocaleLowerCase("es");
-if (!query) {
+const normQuery = normalizeSearchText(topSearch.value);
+if (!normQuery) {
 searchResults.hidden = true;
 return;
 }
 const matchingRestaurants = restaurants
-.filter(r => `${r.name} ${r.category}`.toLocaleLowerCase("es").includes(query))
+.filter(r => normalizeSearchText(`${r.name} ${r.category} ${r.description}`).includes(normQuery))
 .slice(0, 4)
 .map(r => `<button class="search-result" type="button" role="option" data-goto-restaurant="${escapeHTML(r.id)}"><strong>${escapeHTML(r.icon)} ${escapeHTML(r.name)}</strong><span> · Restaurante</span></button>`);
 const matchingDishes = allDishes
-.filter(d => `${d.name} ${d.description}`.toLocaleLowerCase("es").includes(query))
-.slice(0, 4)
+.filter(d => normalizeSearchText(`${d.name} ${d.category} ${d.description}`).includes(normQuery))
+.slice(0, 6)
 .map(d => {
 const rest = restaurants.find(r => r.id === d.restaurantId);
 return `<button class="search-result" type="button" role="option" data-goto-restaurant="${escapeHTML(d.restaurantId)}" data-dish-name="${escapeHTML(d.name)}"><strong>${escapeHTML(d.name)}</strong><span> · ${escapeHTML(rest ? rest.name : "Platillo")}</span></button>`;
