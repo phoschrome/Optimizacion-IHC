@@ -110,7 +110,7 @@ async function handleApi(request, response, pathname) {
     return sendJson(response, 200, { ok: true });
   }
 
-  if ((pathname !== "/api/register" && pathname !== "/api/login") || request.method !== "POST") {
+  if ((pathname !== "/api/register" && pathname !== "/api/login" && pathname !== "/api/reset-password") || request.method !== "POST") {
     return sendJson(response, 404, { error: "No se encontró esta ruta." });
   }
 
@@ -122,6 +122,27 @@ async function handleApi(request, response, pathname) {
   }
   if (password.length < 8 || Buffer.byteLength(password, "utf8") > 128) {
     return sendJson(response, 400, { error: "La contraseña debe tener al menos 8 caracteres y no superar 128 bytes." });
+  }
+
+  if (pathname === "/api/reset-password") {
+    const user = users.find(item => item.email === email);
+    if (!user) {
+      return sendJson(response, 404, { ok: false, error: "No existe una cuenta registrada con ese correo." });
+    }
+    const previousSalt = user.salt;
+    const previousHash = user.passwordHash;
+    const salt = randomBytes(16).toString("hex");
+    const hash = await scrypt(password, salt, 64, { N: 16_384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+    user.salt = salt;
+    user.passwordHash = hash.toString("hex");
+    try {
+      await persistUsers();
+    } catch (error) {
+      user.salt = previousSalt;
+      user.passwordHash = previousHash;
+      throw error;
+    }
+    return sendJson(response, 200, { ok: true, user: { name: user.name, email: user.email } });
   }
 
   if (pathname === "/api/register") {

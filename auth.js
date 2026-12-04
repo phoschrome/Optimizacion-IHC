@@ -161,17 +161,49 @@ submitButton.disabled = true;
 if (mode === "recover") {
 feedback.textContent = "Actualizando tu contraseña...";
 try {
+const endpoint = apiBase ? `${apiBase}/reset-password` : "/api/reset-password";
+const payloadBody = JSON.stringify({
+email: emailValue,
+password: passwordValue
+});
+let response = await fetch(endpoint, {
+method: "POST",
+headers: { "Content-Type": "text/plain;charset=UTF-8" },
+body: payloadBody
+});
+if (response.status >= 500) {
+await new Promise(resolve => setTimeout(resolve, 1200));
+response = await fetch(endpoint, {
+method: "POST",
+headers: { "Content-Type": "text/plain;charset=UTF-8" },
+body: payloadBody
+});
+}
+if (response.status >= 500) {
+throw new Error("No se pudo conectar con la base de datos en la nube. Intenta de nuevo en unos segundos.");
+}
+let result = null;
+try {
+result = await response.json();
+} catch {}
+if (!response.ok || !result || result.ok === false) {
+if (result?.error) {
+throw new Error(result.error);
+}
+if (response.status === 404) {
+throw new Error("El servicio de recuperación aún no está habilitado en la base de datos (ejecuta el script SQL en Oracle Cloud).");
+}
+throw new Error("No se pudo restablecer la contraseña.");
+}
 const profiles = getCachedProfiles();
 const existing = profiles.find(u => u.email.toLowerCase() === emailValue);
 const digest = await sha256Hex(passwordValue);
-const updatedProfile = existing
-? { ...existing, digest }
-: { id: Date.now(), name: emailValue.split("@")[0], email: emailValue, digest, rol: "CLIENTE" };
-saveProfileToCache(updatedProfile);
+const baseProfile = result.user || existing || { id: Date.now(), name: emailValue.split("@")[0], email: emailValue, rol: "CLIENTE" };
+saveProfileToCache({ ...baseProfile, digest });
 password.value = "";
 confirmPassword.value = "";
 setMode("login");
-feedback.textContent = "¡Contraseña restablecida con éxito! Ya puedes iniciar sesión con tu nueva contraseña.";
+feedback.textContent = "¡Contraseña restablecida con éxito! Ya puedes iniciar sesión con tu nueva contraseña desde cualquier dispositivo.";
 } catch (err) {
 feedback.textContent = err.message || "No se pudo restablecer la contraseña.";
 } finally {
@@ -185,6 +217,7 @@ const endpoint = apiBase
 ? `${apiBase}/${mode === "register" ? "register" : "login"}`
 : `/api/${mode === "register" ? "register" : "login"}`;
 let authenticatedUser = null;
+let serverResponded = false;
 try {
 const payloadBody = JSON.stringify({
 name: nameValue,
@@ -207,20 +240,19 @@ body: payloadBody
 if (response.status >= 500) {
 authenticatedUser = await verifyOfflineProfile(mode, nameValue, emailValue, passwordValue);
 } else {
+serverResponded = true;
 const result = await response.json();
 if (!response.ok || result.ok === false) {
-authenticatedUser = await verifyOfflineProfile(mode, nameValue, emailValue, passwordValue);
-} else {
+throw new Error(result.error || (mode === "register" ? "No se pudo crear la cuenta." : "Correo o contraseña incorrectos."));
+}
 authenticatedUser = result.user;
 if (authenticatedUser) {
 const digest = await sha256Hex(passwordValue);
 saveProfileToCache({ ...authenticatedUser, digest });
 }
 }
-}
 } catch (networkOrParseError) {
-if (networkOrParseError.message === "Correo o contraseña incorrectos." ||
-networkOrParseError.message === "Ya existe una cuenta con ese correo electrónico.") {
+if (serverResponded) {
 throw networkOrParseError;
 }
 authenticatedUser = await verifyOfflineProfile(mode, nameValue, emailValue, passwordValue);
